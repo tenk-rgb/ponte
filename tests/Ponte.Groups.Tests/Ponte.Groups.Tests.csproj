@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="../../src/Ponte/Models.cs" Link="Models.cs" />
     <Compile Include="../../src/Ponte/ConnectionGroups.cs" Link="ConnectionGroups.cs" />
+    <Compile Include="../../src/Ponte/WindowPlacement.cs" Link="WindowPlacement.cs" />
   </ItemGroup>
 </Project>

@@ -15,6 +15,7 @@ public sealed class MainForm : Form
     readonly Dictionary<string, Sftp> _sftp = [];
     readonly Voice _voice = new();
     VncBridge? _vnc;
+    bool _lastMaximized;
 
     // Test mode: the window renders off-screen, never takes focus and stays out of the taskbar.
     static readonly bool Offscreen = Environment.GetEnvironmentVariable("PONTE_OFFSCREEN") == "1";
@@ -25,18 +26,33 @@ public sealed class MainForm : Form
         Text = "Ponte";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         MinimumSize = new Size(760, 480);
-        StartPosition = FormStartPosition.CenterScreen;
-        Size = new Size(1360, 860);
+        StartPosition = FormStartPosition.Manual;
         BackColor = IsDark ? Color.FromArgb(15, 20, 32) : Color.FromArgb(230, 229, 225);
         if (Offscreen)
         {
-            StartPosition = FormStartPosition.Manual;
+            Size = new Size(1360, 860);
             Location = new Point(-32000, -32000);
             ShowInTaskbar = false;
         }
+        else
+        {
+            var primary = Screen.PrimaryScreen!.WorkingArea;
+            var placement = WindowPlacement.Load() ?? new WindowPlacement(
+                primary.Left + (primary.Width - 1360) / 2, primary.Top + (primary.Height - 860) / 2, 1360, 860, false);
+            var bounds = placement.Fit(Screen.AllScreens.Select(s => s.WorkingArea), primary, MinimumSize);
+            MinimumSize = new Size(Math.Min(MinimumSize.Width, bounds.Width), Math.Min(MinimumSize.Height, bounds.Height));
+            Bounds = bounds;
+            _lastMaximized = placement.Maximized;
+            if (_lastMaximized) WindowState = FormWindowState.Maximized;
+        }
         Controls.Add(_web);
         _store.Load();
-        Resize += (_, _) => Post(new { t = "win.state", max = WindowState == FormWindowState.Maximized });
+        Resize += (_, _) =>
+        {
+            if (WindowState != FormWindowState.Minimized)
+                _lastMaximized = WindowState == FormWindowState.Maximized;
+            Post(new { t = "win.state", max = _lastMaximized });
+        };
     }
 
     // ---------- custom title bar ----------
@@ -502,10 +518,13 @@ public sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        base.OnFormClosing(e);
+        if (e.Cancel) return;
+        if (!Offscreen)
+            WindowPlacement.Save(WindowState == FormWindowState.Normal ? Bounds : RestoreBounds, _lastMaximized);
         foreach (var s in _sessions.Values.ToList()) { try { s.Dispose(); } catch { } }
         foreach (var f in _sftp.Values) f.Dispose();
         _vnc?.Dispose();
-        base.OnFormClosing(e);
     }
 
     [DllImport("dwmapi.dll")]

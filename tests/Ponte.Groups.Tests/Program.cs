@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Drawing;
 using Ponte;
 
 static void Check(bool passed, string message)
@@ -17,6 +18,19 @@ static void Reject(Action action, AppData data, string message)
     }
     throw new Exception($"Expected rejection: {message}");
 }
+
+var primary = new Rectangle(0, 0, 1920, 1040);
+var secondary = new Rectangle(-1440, 0, 1440, 860);
+var minimum = new Size(760, 480);
+var placement = new WindowPlacement(-1370, 30, 1280, 800, true);
+Check(placement.Fit([primary, secondary], primary, minimum) == new Rectangle(-1370, 30, 1280, 800),
+    "restore normal bounds on the left monitor");
+Check(placement.Fit([primary], primary, minimum) == new Rectangle(320, 120, 1280, 800),
+    "center on primary when the original monitor is missing");
+var small = new Rectangle(0, 0, 1200, 454);
+Check(placement.Fit([small], small, minimum) == small, "fit a short remote desktop");
+Check(new WindowPlacement(1800, 920, 400, 100, false).Fit([primary], primary, minimum)
+    == new Rectangle(1160, 560, 760, 480), "keep title bar and resize handles on screen");
 
 // Backups written before saved groups existed must still populate the group list.
 var data = JsonSerializer.Deserialize<AppData>("""

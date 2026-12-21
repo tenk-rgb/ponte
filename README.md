@@ -7,12 +7,12 @@
 Suas máquinas Windows e Linux e seus agentes de IA num app só.<br>
 Área de trabalho remota, terminal e arquivos na mesma conexão, sem barra lateral ocupando a tela.
 
-![Versão](https://img.shields.io/badge/versão-1.9.4-0a5fe6?style=flat-square)
+![Versão](https://img.shields.io/badge/versão-1.9.5-0a5fe6?style=flat-square)
 ![Beta](https://img.shields.io/badge/status-beta-f59e0b?style=flat-square)
 ![Windows](https://img.shields.io/badge/Windows-10%20e%2011%20·%2064%20bits-16181c?style=flat-square)
 ![Licença](https://img.shields.io/badge/licença-MIT-16181c?style=flat-square)
 
-<a href="https://github.com/tenk-rgb/ponte/releases/download/v1.9.4-beta/Ponte-Setup.exe"><img src="docs/baixar-windows.svg" alt="Baixar para Windows" height="64"></a>
+<a href="https://github.com/tenk-rgb/ponte/releases/download/v1.9.5-beta/Ponte-Setup.exe"><img src="docs/baixar-windows.svg" alt="Baixar para Windows" height="64"></a>
 &nbsp;
 <a href="https://github.com/tenk-rgb/ponte/releases"><img src="docs/todas-versoes.svg" alt="Todas as versões" height="64"></a>
 
@@ -70,6 +70,7 @@ Para atualizar: a partir da 1.9.0 o próprio Ponte avisa quando sai uma versão 
 
 ## O que dá para fazer
 
+- **Voltar à última sessão**. O Ponte lembra a posição e o tamanho da janela, inclusive quando maximizada. Para começar sem reconectar os remotos, desmarque **Ajustes › Reconectar as abas remotas da última sessão**.
 - **Área de trabalho remota** de máquinas Windows e Linux, sem abrir outra janela.
 - **Terminal e arquivos na mesma conexão Linux**, com arrastar e soltar do seu PC para o servidor.
 - **Agentes de IA e terminais** rodando no seu PC ou num servidor Linux. Cada agente mostra as últimas linhas no Início; no Quadro dá para digitar em qualquer um.
@@ -137,7 +138,8 @@ Em <b>Ajustes › Exportar</b> você gera um backup <code>.json</code>. No outro
 
 | Versão | Data | Novidades |
 |---|---|---|
-| **1.9.4 beta** | 24/11/2026 | Editar conexões de qualquer lugar: lápis nos Recentes, no painel Rede, no Quadro e na aba aberta, clique direito, busca e `Ctrl+Shift+E`. Salvar e conectar reconecta com os dados novos. |
+| **1.9.5 beta** | 21/12/2026 | Restaura a janela e reconecta as abas remotas na mesma ordem, com a última aba selecionada. |
+| 1.9.4 beta | 24/11/2026 | Editar conexões de qualquer lugar: lápis nos Recentes, no painel Rede, no Quadro e na aba aberta, clique direito, busca e `Ctrl+Shift+E`. Salvar e conectar reconecta com os dados novos. |
 | 1.9.3 beta | 28/10/2026 | Criar grupos vazios, renomear grupos e escolher suas conexões no mesmo formulário. |
 | 1.9.2 beta | 28/10/2026 | Atalhos como Alt+Tab e a tecla Windows são enviados à sessão RDP com foco também em modo janela. |
 | 1.9.1 beta | 21/10/2026 | A barra de cima mostra o mesmo ícone da barra de tarefas. A aba selecionada ganhou um destaque arredondado. A atualização pelo app reabre o Ponte na versão nova. |

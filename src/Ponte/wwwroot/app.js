@@ -29,6 +29,7 @@ function h(tag, attrs, ...kids) {
 
 import { ICONS } from './icons.js';
 import { PONTE_ICONS } from './icons-ponte.js';
+import { snapshot, restorePlan } from './session.js';
 // Ponte's own set wins; Lucide fills the generic actions. Old names map onto the set.
 const ICON_ALIAS = { monitor: 'pc', laptop: 'pc', cpu: 'chip', bot: 'agent', term: 'terminal', folder: 'files', grid: 'board' };
 
@@ -147,6 +148,39 @@ const defaultView = c => hasDesktop(c) ? 'desktop' : 'term';
 
 // ---------------- routing & tabs ----------------
 
+const sessionKey = 'ponte.session.v1';
+let restoreEnabled = localStorage.getItem('ponte.reconnect') !== 'off';
+let sessionReady = false;
+
+function rememberTabs() {
+  if (!sessionReady) return;
+  try {
+    const state = snapshot(workspaces, route);
+    if (restoreEnabled && state.tabs.length) localStorage.setItem(sessionKey, JSON.stringify(state));
+    else localStorage.removeItem(sessionKey);
+  } catch { /* Storage may be unavailable. Keep the current sessions usable. */ }
+}
+
+function restoreTabs() {
+  try {
+    const plan = restoreEnabled && restorePlan(localStorage.getItem(sessionKey), S.connections);
+    if (!plan) { probe(); return; }
+    let target = plan.active === 'board' ? 'board' : 'home';
+    for (const tab of plan.tabs) {
+      const ws = createConnWs(tab.connection);
+      if (tab.connection.id === plan.active) target = ws.id;
+      setView(ws, tab.view);
+      // A machine can have a desktop and an SSH session open at the same time.
+      if (tab.desktop && tab.view !== 'desktop') startDesktop(ws, tab.connection);
+      if (tab.term && tab.view !== 'term') startShell(ws);
+    }
+    go(target);
+  } finally {
+    sessionReady = true;
+    rememberTabs();
+  }
+}
+
 function go(to) {
   route = to;
   $('#view-home').hidden = to !== 'home';
@@ -155,9 +189,10 @@ function go(to) {
   if (to === 'board') renderBoard(); else returnTermsHome();
   if (to === 'home') { renderHome(); probe(); }
   const ws = workspaces.find(w => w.id === to);
-  if (ws) requestAnimationFrame(() => { fitVisible(ws); focusWs(ws); });
+  if (ws) requestAnimationFrame(() => { if (route === ws.id) { fitVisible(ws); focusWs(ws); } });
   renderTabs();
   layoutRdp();
+  rememberTabs();
 }
 
 function renderTabs() {
@@ -628,6 +663,7 @@ function setView(ws, v) {
   if (v === 'files' && !ws.files.loaded) loadFiles(ws, ws.files.path || '~');
   updateReconnect(ws);
   layoutRdp();
+  rememberTabs();
 }
 
 function focusWs(ws) {
@@ -641,7 +677,7 @@ function closeWs(ws) {
   ws.el.remove();
   workspaces.splice(workspaces.indexOf(ws), 1);
   if (route === ws.id) go(workspaces.at(-1)?.id || 'home');
-  else { renderTabs(); if (route === 'board') renderBoard(); }
+  else { renderTabs(); if (route === 'board') renderBoard(); rememberTabs(); }
   layoutRdp();
 }
 
@@ -686,6 +722,15 @@ function termTheme() {
 }
 
 const BASE_FONT = 13.5;
+
+// Background tabs normally have zero dimensions. Measure synchronously, restoring
+// visibility before the browser paints or the native RDP window is positioned.
+function withPaneSize(ws, pane, measure) {
+  const hidden = ws.el.hidden, paneHidden = pane.hidden;
+  ws.el.hidden = pane.hidden = false;
+  try { return measure(); }
+  finally { ws.el.hidden = hidden; pane.hidden = paneHidden; }
+}
 
 function createTerm(ws, home) {
   const el = h('div', { class: 'term-host' });
@@ -746,13 +791,18 @@ function onTermData(sid, data) {
 
 async function startShell(ws) {
   const c = conn(ws.connId);
-  const T = createTerm(ws, ws.panes.term);
+  const T = withPaneSize(ws, ws.panes.term, () => {
+    const term = createTerm(ws, ws.panes.term);
+    term.fit.fit();
+    return term;
+  });
   ws.term = T;
   T.xterm.write(`\x1b[2mConectando a ${c.host}…\x1b[0m\r\n`);
   try {
     const { sid } = await call('open.term', { connId: c.id, cols: T.xterm.cols, rows: T.xterm.rows });
+    if (!workspaces.includes(ws) || ws.term !== T) { send('close', { sid }); return; }
     registerTerm(T, sid);
-    T.xterm.focus();
+    if (route === ws.id && ws.active === 'term') T.xterm.focus();
   } catch (err) { T.ended = true; T.xterm.write(`\x1b[31m${err.message}\x1b[0m\r\n`); updateReconnect(ws); }
 }
 
@@ -862,10 +912,13 @@ async function startDesktop(ws, c) {
   pane.replaceChildren(host);
   new ResizeObserver(() => layoutRdp()).observe(host);
   desktopMessage(ws, `Conectando a ${c.host}…`);
+  const rdp = ws.rdp = { sid: null, host, ready: false };
   await new Promise(r => requestAnimationFrame(r));
-  ws.rdp = { sid: null, host, ready: false };
+  if (!workspaces.includes(ws) || ws.rdp !== rdp) return;
+  const bounds = withPaneSize(ws, pane, () => rectOf(host));
   try {
-    const { sid } = await call('open.rdp', { connId: c.id, ...rectOf(host) });
+    const { sid } = await call('open.rdp', { connId: c.id, ...bounds });
+    if (!workspaces.includes(ws) || ws.rdp !== rdp) { send('close', { sid }); return; }
     ws.rdp.sid = sid;
     sessions.set(sid, { ws, kind: 'rdp' });
     renderTabs();
@@ -884,6 +937,7 @@ async function startVnc(ws, c) {
   ws.vnc = { rfb: null };
   try {
     const [{ default: RFB }, info] = await Promise.all([import('./vendor/novnc/core/rfb.js'), call('open.vnc', { connId: c.id })]);
+    if (!workspaces.includes(ws)) return;
     const rfb = new RFB(host, info.url, { credentials: { password: info.password } });
     rfb.scaleViewport = true;
     rfb.resizeSession = true;
@@ -1609,6 +1663,13 @@ setInterval(() => checkUpdate(), 6 * 3600 * 1000);
 function settings() {
   let close;
   close = modal('Ajustes', [
+    h('div', { class: 'field' }, h('span', null, 'Ao abrir o Ponte'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: restoreEnabled, onchange: e => {
+        restoreEnabled = e.target.checked;
+        localStorage.setItem('ponte.reconnect', restoreEnabled ? 'on' : 'off');
+        rememberTabs();
+      } }), 'Reconectar as abas remotas da última sessão'),
+      h('small', null, 'A janela sempre volta ao tamanho anterior. Terminais SSH começam uma nova sessão. Agentes e comandos não são reiniciados.')),
     h('div', { class: 'field' }, h('span', null, 'Versão'),
       h('div', { class: 'with-btn' },
         h('button', { class: 'btn', onclick: () => { close(); checkUpdate(true); } }, icon('refresh', 14), 'Procurar atualizações')),
@@ -1759,4 +1820,4 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
 
 renderTabs();
 renderHome();
-call('ready').then(data => { setState(data); probe(); }).catch(err => toast(err.message, { error: true }));
+call('ready').then(data => { setState(data); restoreTabs(); }).catch(err => toast(err.message, { error: true }));
